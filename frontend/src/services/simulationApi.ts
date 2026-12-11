@@ -1,6 +1,7 @@
 
 /**
  * Centralized REST client for the Python FastAPI backend.
+ * Converts Python response field names into frontend TypeScript names.
  */
 
 import type {
@@ -30,12 +31,127 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(
-      `Backend error ${response.status}: ${message}`
-    );
+    throw new Error(`Backend error ${response.status}: ${message}`);
   }
 
   return (await response.json()) as T;
+}
+
+// Python backend response structure
+interface BackendTheory {
+  traffic_intensity: number;
+  state_probabilities: number[];
+  PK: number;
+  effective_arrival_rate: number;
+  mean_number_in_router: number;
+  mean_number_in_queue: number;
+  average_system_time: number;
+  average_queue_waiting_time: number;
+  theoretical_server_utilization: number;
+}
+
+interface BackendConfidenceInterval {
+  mean: number;
+  lower: number;
+  upper: number;
+}
+
+interface BackendSimulation {
+  simulation_duration: number;
+  accepted: number;
+  rejected: number;
+  loss_probability: number;
+  average_waiting_time: number;
+  average_system_time: number;
+  max_queue_length: number;
+  throughput: number;
+  server_utilization: number;
+
+  packets: SimulationResult["packets"];
+
+  router_timeline: {
+    time: number;
+    count: number;
+  }[];
+
+  waiting_time_points: {
+    id: number;
+    waiting_time: number | null;
+    status: "accepted" | "rejected";
+  }[];
+
+  theory: BackendTheory;
+
+  confidence: {
+    replications: number;
+    loss_probability: BackendConfidenceInterval;
+    average_queue_waiting_time: BackendConfidenceInterval;
+  };
+}
+
+// Convert Python theory fields into frontend fields
+function mapTheory(data: BackendTheory): TheoryMetrics {
+  return {
+    rho: data.traffic_intensity,
+    pn: data.state_probabilities,
+    pk: data.PK,
+    lambdaEff: data.effective_arrival_rate,
+    L: data.mean_number_in_router,
+    Lq: data.mean_number_in_queue,
+    W: data.average_system_time,
+    Wq: data.average_queue_waiting_time,
+    utilization: data.theoretical_server_utilization,
+  };
+}
+
+// Convert Python simulation response into SimulationResult
+function mapSimulation(data: BackendSimulation): SimulationResult {
+  return {
+    packets: data.packets,
+
+    accepted: data.accepted,
+    rejected: data.rejected,
+    duration: data.simulation_duration,
+
+    lossProbability: data.loss_probability,
+    avgWait: data.average_waiting_time,
+    avgSystemTime: data.average_system_time,
+    maxQueueLength: data.max_queue_length,
+
+    throughput: data.throughput,
+    utilization: data.server_utilization,
+
+    timeSeries: data.router_timeline.map((point) => ({
+      t: point.time,
+      n: point.count,
+    })),
+
+    waitingTimes: data.waiting_time_points.map((point) => ({
+      id: point.id,
+      wait: point.waiting_time,
+      status: point.status,
+    })),
+
+    theory: mapTheory(data.theory),
+
+    confidence: {
+      loss: {
+        mean: data.confidence.loss_probability.mean,
+        lower: data.confidence.loss_probability.lower,
+        upper: data.confidence.loss_probability.upper,
+        level: 0.95,
+      },
+
+      wait: {
+        mean: data.confidence.average_queue_waiting_time.mean,
+        lower: data.confidence.average_queue_waiting_time.lower,
+        upper: data.confidence.average_queue_waiting_time.upper,
+        level: 0.95,
+      },
+    },
+
+    source: "backend",
+  };
 }
 
 export async function checkBackend(): Promise<boolean> {
@@ -56,15 +172,12 @@ export async function simulate(
     return mockSimulate(params);
   }
 
-  const result = await post<SimulationResult>(
+  const response = await post<BackendSimulation>(
     "/api/simulate",
     params
   );
 
-  return {
-    ...result,
-    source: "backend",
-  };
+  return mapSimulation(response);
 }
 
 export async function fetchTheory(
@@ -74,5 +187,10 @@ export async function fetchTheory(
     return mockTheory(req);
   }
 
-  return post<TheoryMetrics>("/api/theory", req);
+  const response = await post<BackendTheory>(
+    "/api/theory",
+    req
+  );
+
+  return mapTheory(response);
 }
