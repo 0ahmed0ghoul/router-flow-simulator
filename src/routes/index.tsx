@@ -30,7 +30,7 @@ function Index() {
   const r = s.result;
   const animating = s.status !== "idle";
   const current = r && animating ? snapshot(r.packets, s.simTime).current : null;
-  const K = r ? Math.max(...r.packets.map(() => 0), 0) || s.params.K : s.params.K;
+  const K = s.params.K;
   return (
     <div className="flex min-h-screen flex-col">
       <Header status={s.status} onReset={s.resetAll} mock={r?.source === "mock"} />

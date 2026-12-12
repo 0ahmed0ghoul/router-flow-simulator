@@ -81,7 +81,7 @@ function Node({ x, icon, title, lines }: { x: number; icon: ReactNode; title: st
     <div className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5" style={{ left: `${x}%` }}>
       <div className="grid size-12 place-items-center rounded-full border border-border bg-card">{icon}</div>
       <div className="text-[11px] font-semibold tracking-wider">{title}</div>
-      <div className="flex flex-col items-center font-mono text-[10px] text-muted-foreground">{lines}</div>
+      <div className="flex flex-col items-center font-mono text-[10px] text-muted-foreground">{lines.map((l, i) => <span key={i}>{l}</span>)}</div>
     </div>
   );
 }
