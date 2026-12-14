@@ -26,12 +26,18 @@ export function SpotlightTour({ steps, open, onClose }: { steps: TourStep[]; ope
     if (!open || !step) return;
     const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
     if (!el) { setRect(null); return; }
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
-    const update = () => setRect(el.getBoundingClientRect());
+    const fits = el.offsetHeight < window.innerHeight - 260;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const target = fits ? top - (window.innerHeight - el.offsetHeight) / 2 + 100 : top - 16;
+    window.scrollTo({ top: Math.max(0, target), behavior: "auto" });
+    let frame = 0;
+    const update = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setRect(el.getBoundingClientRect())); };
     update();
-    const id = window.setInterval(update, 100);
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener("scroll", update, { capture: true, passive: true });
     window.addEventListener("resize", update);
-    return () => { window.clearInterval(id); window.removeEventListener("resize", update); };
+    return () => { cancelAnimationFrame(frame); ro.disconnect(); window.removeEventListener("scroll", update, { capture: true }); window.removeEventListener("resize", update); };
   }, [open, step]);
 
   useEffect(() => {
@@ -49,19 +55,23 @@ export function SpotlightTour({ steps, open, onClose }: { steps: TourStep[]; ope
   const vh = typeof window === "undefined" ? 800 : window.innerHeight;
   const vw = typeof window === "undefined" ? 1200 : window.innerWidth;
   const r = rect;
-  const below = r ? vh - r.bottom > 220 : true;
-  const tipTop = r ? (below ? Math.min(r.bottom + PAD + 12, vh - 200) : Math.max(r.top - PAD - 12 - 190, 12)) : vh / 2 - 100;
-  const tipLeft = r ? Math.min(Math.max(r.left, 12), vw - 372) : vw / 2 - 180;
+  const TIP_H = 200;
+  const below = r ? vh - r.bottom - PAD > TIP_H + 16 : true;
+  const above = r ? r.top - PAD > TIP_H + 16 : false;
+  const right = r ? !below && !above && vw - r.right - PAD > 384 : false;
+  const rawTop = !r ? vh / 2 - TIP_H / 2 : below ? r.bottom + PAD + 12 : above ? r.top - PAD - 12 - TIP_H : right ? r.top + 24 : vh - TIP_H - 16;
+  const tipTop = Math.min(Math.max(rawTop, 12), vh - TIP_H - 12);
+  const tipLeft = r ? (right ? r.right + PAD + 16 : Math.min(Math.max(r.left, 12), vw - 372)) : vw / 2 - 180;
   const last = i === steps.length - 1;
 
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Dashboard tour">
       <div className="absolute inset-0" onClick={onClose} />
       {r && (
-        <div className="pointer-events-none absolute rounded-lg ring-2 ring-info transition-all duration-300"
+        <div className="pointer-events-none absolute rounded-lg ring-2 ring-info"
           style={{ top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2, boxShadow: "0 0 0 9999px color-mix(in oklab, var(--background) 78%, transparent)" }} />
       )}
-      <div className="absolute w-[360px] rounded-lg border border-border bg-popover p-4 shadow-2xl transition-all duration-300" style={{ top: tipTop, left: tipLeft }}>
+      <div className="absolute w-[360px] rounded-lg border border-border bg-popover p-4 shadow-2xl" style={{ minHeight: TIP_H - 12, top: tipTop, left: tipLeft }}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="font-mono text-[11px] text-info">STEP {i + 1} / {steps.length}</div>
