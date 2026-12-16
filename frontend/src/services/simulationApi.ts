@@ -69,12 +69,12 @@ interface BackendSimulation {
 
   packets: SimulationResult["packets"];
 
-  router_timeline: {
+  router_timeline?: {
     time: number;
     count: number;
   }[];
 
-  waiting_time_points: {
+  waiting_time_points?: {
     id: number;
     waiting_time: number | null;
     status: "accepted" | "rejected";
@@ -82,10 +82,24 @@ interface BackendSimulation {
 
   theory: BackendTheory;
 
-  confidence: {
-    replications: number;
-    loss_probability: BackendConfidenceInterval;
-    average_queue_waiting_time: BackendConfidenceInterval;
+  confidence?: {
+    replications?: number;
+    loss_probability?: BackendConfidenceInterval;
+    average_queue_waiting_time?: BackendConfidenceInterval;
+    note?: string;
+  };
+}
+
+// Missing interval -> collapse to the point estimate so the UI never crashes
+function mapCI(
+  ci: BackendConfidenceInterval | undefined,
+  fallback: number
+): SimulationResult["confidence"]["loss"] {
+  return {
+    mean: ci?.mean ?? fallback,
+    lower: ci?.lower ?? fallback,
+    upper: ci?.upper ?? fallback,
+    level: 0.95,
   };
 }
 
@@ -121,12 +135,12 @@ function mapSimulation(data: BackendSimulation): SimulationResult {
     throughput: data.throughput,
     utilization: data.server_utilization,
 
-    timeSeries: data.router_timeline.map((point) => ({
+    timeSeries: (data.router_timeline ?? []).map((point) => ({
       t: point.time,
       n: point.count,
     })),
 
-    waitingTimes: data.waiting_time_points.map((point) => ({
+    waitingTimes: (data.waiting_time_points ?? []).map((point) => ({
       id: point.id,
       wait: point.waiting_time,
       status: point.status,
@@ -135,19 +149,11 @@ function mapSimulation(data: BackendSimulation): SimulationResult {
     theory: mapTheory(data.theory),
 
     confidence: {
-      loss: {
-        mean: data.confidence.loss_probability.mean,
-        lower: data.confidence.loss_probability.lower,
-        upper: data.confidence.loss_probability.upper,
-        level: 0.95,
-      },
-
-      wait: {
-        mean: data.confidence.average_queue_waiting_time.mean,
-        lower: data.confidence.average_queue_waiting_time.lower,
-        upper: data.confidence.average_queue_waiting_time.upper,
-        level: 0.95,
-      },
+      loss: mapCI(data.confidence?.loss_probability, data.loss_probability),
+      wait: mapCI(
+        data.confidence?.average_queue_waiting_time,
+        data.average_waiting_time
+      ),
     },
 
     source: "backend",
